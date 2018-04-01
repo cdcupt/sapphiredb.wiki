@@ -43,11 +43,11 @@ epoll_et.cc源文件。
 定时器有3种比较经典的实现方式，最小堆，红黑树，时间轮
 **复杂度比较：**
 ```
-algo   | Add()    | Cancel() | Tick()   | implement
---------------------------------------------------------
-最小堆 | O(log N) | O(N)     | O(1)     | src/PQTimer.h
-红黑树 | O(log N) | O(N)     | O(log N) | src/TreeTimer.h
-时间轮 | O(1)     | O(1)     | O(1)     | src/WheelTimer.h
+algo   | Add()    | Cancel() | Tick()   
+--------------------------------------
+最小堆 | O(log N) | O(N)     | O(1)     
+红黑树 | O(log N) | O(N)     | O(log N) 
+时间轮 | O(1)     | O(1)     | O(1)     
 ```
 这里用时间轮实现了一个简单的定时器，不过该项目中并未使用。
 # Raft
