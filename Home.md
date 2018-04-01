@@ -39,6 +39,17 @@ epoll_et.cc源文件。
 实现了一个简单的uniqueid服务。具体源文件在common/uniqueid.cc中
 ## 线程库
 这里的线程库是对pthread的一些封装，主要提供了一个用c++11写的线程池，在common/pthread_pool.h中可以看到
+## 定时器
+定时器有3种比较经典的实现方式，最小堆，红黑树，时间轮
+**复杂度比较：**
+```
+algo   | Add()    | Cancel() | Tick()   | implement
+--------------------------------------------------------
+最小堆 | O(log N) | O(N)     | O(1)     | src/PQTimer.h
+红黑树 | O(log N) | O(N)     | O(log N) | src/TreeTimer.h
+时间轮 | O(1)     | O(1)     | O(1)     | src/WheelTimer.h
+```
+这里用时间轮实现了一个简单的定时器，不过该项目中并未使用。
 # Raft
 当前业界有很多分布式一致性复制协议，比如Paxos，Zab，Viewstamped Replication等，其中Lamport提出的Paxos被认为是分布式一致性复制协议的根本，其他的一致性复制协议都是其变种。但是Paxos论文中只给出了单个提案的过程，并没有给出复制状态机中需要的MultiPaxos的相关细节描述。Zab协议被应用在Zookeeper中，业界使用广泛，但是没有抽象成通用library。Viewstamped Replication虽然出来的比较早，但是一直没有流行起来，也没有几个实现。基于这几类分布式一致性复制协议可以构建满足CP(强一致性和分区容忍性)的分布式系统，对于可用性会因为保证多数副本存活和选主期间不可读写而打些折扣。 RAFT是斯坦福大学RamCloud项目中提出的分布式一致性复制协议，以易于理解著称，自推出之后业界涌现了很多RAFT的实现，包括CoreOS的etcd等。
 
