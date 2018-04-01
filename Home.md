@@ -71,5 +71,23 @@ _tick对应tickLeader，tickFollower等用来处理时钟逻辑。
 在论文中提到node有三种状态Leader，Candidater，Folloer，在这里加了一种Locking状态。在new node加入集群时需要一段时间同步
 才能与大多数node保持基本一致，如果在新节点加入时立即参与选举，那么其实不能反映集群的真实状态。在论文中也有提到新配置加入时会经历三个阶段
 才会同步到基本一致的状态，这里简化了一下，新节点加入时，先变为Locking并发送MsgNode消息，等收到Leader的snap并且大多数node有回应时时才变为Follower。
+
+对于领导人的转换，对于多raft group的系统，领导人的转换可以均衡负载，由于引入了locking状态，leader转换之后会先退化成locking状态，等待新领导人的心跳包。如果转换失败，旧领导人超时之后又会恢复成leader。这里可能由于网络延迟出现脑裂情况，即两个领导人同时存在，可能还是不是最优的解决方案。
 ##一些优化
-### ReadIndex
+### ReadIndex&&LeaseRead
+Linearizable Read通俗来讲，就是读请求需要读到最新的已经commit的数据，不会读到老数据，一般的读操作要经过一次raft到最终log被状态机应用要经历过长的执行流，在论文中有提到两种优化读的方法及线性读和租约读。
+线性读其实要解决两个问题，即避免腐朽读和避免由于网络传输的延时而无法在短时间内检测到脑裂情况，假设存在一个5副本的集群，那么脑裂情况可能导致2-3分开而2集群的那部分就是过期数据。
+这里通过两个方法来保证线性一致性的模型：
+1. 在当前任期内leader必须commit过数据
+2. 向其他节点确认自己还是leader，即得到了大多数节点的保证，避免在脑裂中的小部分分区中
+通过以上两个保证，即可确保读出来的数据是线性一致的。
+
+在 Raft 论文里面，提到了一种通过 clock + heartbeat 的 lease read 优化方法。 leader在发送 heartbeat 的时候，会首先记录一个时间点 start，当系统大部分节点都回复了 heartbeat response，那么我们就可以认为 leader 的 lease 有效期可以到 start + election timeout / clock drift bound 这个时间点。
+为什么能够这么认为呢？主要是在于 Raft 的选举机制，因为 follower 会在至少 election timeout 的时间之后，才会重新发生选举，所以下一个 leader 选出来的时间一定可以保证大于 start + election timeout / clock drift bound。
+虽然采用 lease 的做法很高效，但仍然会面临风险问题，也就是我们有了一个预设的前提，各个服务器的 CPU clock 的时间是准的，即使有误差，也会在一个非常小的 bound 范围里面，如果各个服务器之间 clock 走的频率不一样，有些太快，有些太慢，这套 lease 机制就可能出问题。
+### 日志空洞&&乱序提交
+在去年的阿里的PolarDB中提到了一种优化raft的方法，即像muti paxos那样允许存在日志的空洞，这样可以减少网络抖动。但是在raft中，
+日志的连续性是作为leader机制的基础，安全性没法保证，如果在协议层做优化，相当于退化成muti paxos。我考虑的实现是，log的提交是有序的，
+但是在状态机加一层中间层来支持乱序提交。
+# kv引擎
+目前实现的方案为基于levelDB的LSM结构的实现，通过WAL来加速写，这部分还处于未完成阶段，暂时由levelDB替代。
