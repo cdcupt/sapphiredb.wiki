@@ -21,7 +21,8 @@ spdlog是一个高性能的开源日志库，用c++11编写。
 * Windows debugger (OutputDebugString(..))
 * Easily extendable with custom log targets (just implement a single function in the sink interface).
 * Severity based filtering - threshold levels can be modified in runtime as well as in compile time.
-这些是wiki上的一些特性
+
+_**这些是wiki上的一些特性**_
 ## 网络库
 最开始打算采用的传输层协议是UDP多播+TCP的方案，因为上层的raft是基于消息系统来在副本域之间传递的，所以网络层会有大量小字节的负荷流动。
 UDP多播可以减少每次消息传输的负荷，降低网络的拥塞。关于TCP的delay ack与nagle优化，不适用于消息的传递，因为raft虽然不保证可用性，
