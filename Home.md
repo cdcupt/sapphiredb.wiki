@@ -29,3 +29,47 @@ UDP多播可以减少每次消息传输的负荷，降低网络的拥塞。关�
 
 目前设计师基于reactor模式设计的一个事件分离器，分别提供kequeue(BSD内核)，epoll(Linux)实例化方法。分别对应common下的kqueue.cc及
 epoll_et.cc源文件。
+## unique id
+目前有几种序列号生成的方案
+1. UUID，这种方案的好处是简单快捷，但是由于生成的id过长所以不考虑
+2. 类snowflake方案，这种方案的好处是可以生成较短的id，缺点是不容易维护，类似的有美团的leaf，微信的序列号生成器
+3. 依赖外部数据库的自增，这种方案不适用于对性能有较高要求的场景
+由于这个项目希望有一套轻量级的服务所以采用了一种类snowflake形式的服务来提供uniqueid，不过服务会比较简单通过时间戳+随机序列
+实现了一个简单的uniqueid服务。具体源文件在common/uniqueid.cc中
+## 线程库
+这里的线程库是对pthread的一些封装，主要提供了一个用c++11写的线程池，在common/pthread_pool.h中可以看到
+# Raft
+当前业界有很多分布式一致性复制协议，比如Paxos，Zab，Viewstamped Replication等，其中Lamport提出的Paxos被认为是分布式一致性复制协议的根本，其他的一致性复制协议都是其变种。但是Paxos论文中只给出了单个提案的过程，并没有给出复制状态机中需要的MultiPaxos的相关细节描述。Zab协议被应用在Zookeeper中，业界使用广泛，但是没有抽象成通用library。Viewstamped Replication虽然出来的比较早，但是一直没有流行起来，也没有几个实现。基于这几类分布式一致性复制协议可以构建满足CP(强一致性和分区容忍性)的分布式系统，对于可用性会因为保证多数副本存活和选主期间不可读写而打些折扣。 RAFT是斯坦福大学RamCloud项目中提出的分布式一致性复制协议，以易于理解著称，自推出之后业界涌现了很多RAFT的实现，包括CoreOS的etcd等。
+
+这个项目的raft和etcd的raft很相似，提供一套比较纯的raft机制，由网络库来支持通信。在这个raft里每个node都有一个消息的接收区和消息的发送区，每个节点只负责处理消息接收区中的消息逻辑，并将心跳，日志复制等rpc均看成是对其他节点的消息发送压到消息发送区中，然后由网络库负责发送到其他节点的接收区中。所有消息都是以protobuf格式序列化的，序列化的文件在raft/raftpb中。
+```protobuf
+enum MessageType {
+    MsgHeartbeat = 0;    //心跳消息
+    MsgHeartbeatResp = 1;    //心跳回复消息
+    MsgVote = 2;    //选举消息
+    MsgVoteResp = 3;    //选举回复消息
+    MsgApp = 4;    //附加日志消息
+    MsgAppResp = 5;    //附加日志回复消息
+    MsgHup = 6;    //暂时未用
+    MsgCheckQuorum = 7;    //检查是否还是leader消息
+    MsgTransferLeader = 8;    //领导人变更消息
+    MsgSnap = 9;    //节点落后太多时，发送快照消息
+    MsgNode = 10;    //新节点配置消息
+}
+```
+在代码中每个节点都有两个function函数用来在leader-candidater-follower中切换，消息会传入_step可能对应stepLeader，stepFollower
+等来处理消息逻辑
+```c++
+::std::function<void(sapphiredb::raft::Raft* r, raftpb::Message msg)> _step;
+::std::function<void(sapphiredb::raft::Raft* r)> _tick;
+```
+_tick对应tickLeader，tickFollower等用来处理时钟逻辑。
+> 这里有一个问题，这里的tick是1ms也就是说每隔ms_tick函数就要被回调一次，可能带来的影响是，函数执行/1ms过高带来的系统偏差较大。
+但如果设置较大的tick又可能造成心跳的延时过高，脑裂情况不能被及时发现。因为按照论文的说法选举时间在150~300ms左右，那么心跳时间就
+应该在15ms左右，如果tick设置在10ms那么心跳的偏差就可能在0~10m左右，相当于两倍的心跳间隔，会对系统的可用性带来不小的影响。
+
+在论文中提到node有三种状态Leader，Candidater，Folloer，在这里加了一种Locking状态。在new node加入集群时需要一段时间同步
+才能与大多数node保持基本一致，如果在新节点加入时立即参与选举，那么其实不能反映集群的真实状态。在论文中也有提到新配置加入时会经历三个阶段
+才会同步到基本一致的状态，这里简化了一下，新节点加入时，先变为Locking并发送MsgNode消息，等收到Leader的snap并且大多数node有回应时时才变为Follower。
+##一些优化
+### ReadIndex
