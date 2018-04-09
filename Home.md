@@ -28,6 +28,44 @@ _**这些是wiki上的一些特性**_
 UDP多播可以减少每次消息传输的负荷，降低网络的拥塞。关于TCP的delay ack与nagle优化，不适用于消息的传递，因为raft虽然不保证可用性，
 但也要减少网络延迟尽量减小网络抖动确保基本可用。但是UDP多播有几个问题，一是在广域网中网络设备如路由器都不支持转发多播数据，因为怕产生网络风暴，所以UDP多播的应用场景有局限，二是大量数据包的的涌入可能会造成网络利用率低下，而TCP的流量控制及拥塞控制能很好地解决这一问题。基于以上两点的考量，传输层协议采用TCP。
 
+在test目录中给出了一个用网络库编写的一个web服务器epweb_test.cc，使用wrk在8线程200连接和12线程400连接30s的测试结果如下
+Running 30s test @ http://127.0.0.1:19999
+  8 threads and 200 connections
+```
+Thread Stats |  Avg    |  Stdev   |  Max |  +/- Stdev
+--------------------------------------
+Latency |  280.10us | 447.74us |  5.35ms  | 88.81%
+Req/Sec |  354.11   | 407.74  |   1.97k  |  86.36%
+```
+  Latency Distribution
+     50%  138.00us
+     75%  236.00us
+     90%  835.00us
+     99%    1.89ms
+  3306 requests in 30.10s, 807.13KB read
+  Socket errors: connect 0, read 6737, write 145, timeout 0
+Requests/sec:    109.84
+Transfer/sec:     26.82KB
+
+
+Running 30s test @ http://127.0.0.1:19999
+  12 threads and 400 connections
+```
+Thread Stats |  Avg   |   Stdev  |   Max |  +/- Stdev
+--------------------------------------
+Latency  | 252.70us | 736.41us | 45.64ms  | 95.45%
+Req/Sec  | 170.22  |  250.51  |   1.61k  |  85.82%
+```
+  Latency Distribution
+     50%  130.00us
+     75%  197.00us
+     90%  498.00us
+     99%    1.64ms
+  8514 requests in 30.10s, 2.03MB read
+  Socket errors: connect 0, read 9686, write 2, timeout 0
+Requests/sec:    282.84
+Transfer/sec:     69.05KB
+
 目前设计师基于reactor模式设计的一个事件分离器，分别提供kequeue(BSD内核)，epoll(Linux)实例化方法。分别对应common下的kqueue.cc及
 epoll_et.cc源文件。
 ## unique id
