@@ -138,9 +138,9 @@ _tick对应tickLeader，tickFollower等用来处理时钟逻辑。
 但如果设置较大的tick又可能造成心跳的延时过高，脑裂情况不能被及时发现。因为按照论文的说法选举时间在150-300ms左右，那么心跳时间就
 应该在15ms左右，如果tick设置在10ms那么心跳的偏差就可能在0-10m左右，相当于两倍的心跳间隔，会对系统的可用性带来不小的影响。
 
-在论文中提到node有三种状态Leader，Candidater，Folloer，在这里加了一种Locking状态。在new node加入集群时需要一段时间同步
+~~在论文中提到node有三种状态Leader，Candidater，Folloer，在这里加了一种Locking状态。在new node加入集群时需要一段时间同步
 才能与大多数node保持基本一致，如果在新节点加入时立即参与选举，那么其实不能反映集群的真实状态。在论文中也有提到新配置加入时会经历三个阶段
-才会同步到基本一致的状态，这里简化了一下，新节点加入时，先变为Locking并发送MsgNode消息，等收到Leader的snap并且大多数node有回应时时才变为Follower。
+才会同步到基本一致的状态，这里简化了一下，新节点加入时，先变为Locking并发送MsgNode消息，等收到Leader的snap并且大多数node有回应时时才变为Follower。~~
 
 对于领导人的转换，对于多raft group的系统，领导人的转换可以均衡负载，由于引入了locking状态，leader转换之后会先退化成locking状态，等待新领导人的心跳包。如果转换失败，旧领导人超时之后又会恢复成leader。
 >这里可能由于网络延迟出现脑裂情况，即两个领导人同时存在，可能还是不是最优的解决方案。
